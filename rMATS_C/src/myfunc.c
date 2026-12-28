@@ -130,57 +130,88 @@ void myfunc_der_1_2(const double x[], double res[], va_list argv) {
 }
 
 
+static double marginal_for_group(double beta, gsl_vector* I, gsl_vector* S,
+                                 gsl_vector* psi, double var,
+                                 int inclu_len, int skip_len) {
+    int idx = 0;
+    return cuscumsum(psi, sum_for_marginal, 7, &idx, beta, I, S, var, inclu_len, skip_len);
+}
+
+
+static double marginal_der_for_group(double beta, gsl_vector* I, gsl_vector* S,
+                                     gsl_vector* psi, double var,
+                                     int inclu_len, int skip_len) {
+    int idx = 0;
+    return cuscumsum(psi, sum_for_marginal_der, 7, &idx, beta, I, S, var, inclu_len, skip_len);
+}
+
+
 double myfunc_marginal(const double x[], va_list argv) {
     gsl_vector* I = va_arg(argv, gsl_vector*), *S = va_arg(argv, gsl_vector*);
     gsl_vector* psi = va_arg(argv, gsl_vector*);
-    double var = va_arg(argv, double), sum = 0;
-    int inclu_len = va_arg(argv, int), skip_len = va_arg(argv, int), idx = 0;
+    double var = va_arg(argv, double);
+    int inclu_len = va_arg(argv, int), skip_len = va_arg(argv, int);
 
-    sum = cuscumsum(psi, sum_for_marginal, 7, &idx, x[0], I, S, var, inclu_len, skip_len);
-
-    return sum;
+    return marginal_for_group(x[0], I, S, psi, var, inclu_len, skip_len);
 }
 
 
 void myfunc_marginal_der(const double x[], double res[], va_list argv) {
     gsl_vector* I = va_arg(argv, gsl_vector*), *S = va_arg(argv, gsl_vector*);
     gsl_vector* psi = va_arg(argv, gsl_vector*);
-    double var = va_arg(argv, double), sum;
-    int inclu_len = va_arg(argv, int), skip_len = va_arg(argv, int), idx = 0;
+    double var = va_arg(argv, double);
+    int inclu_len = va_arg(argv, int), skip_len = va_arg(argv, int);
 
-    sum = cuscumsum(psi, sum_for_marginal_der, 7, &idx, x[0], I, S, var, inclu_len, skip_len);
-    res[0] = sum;
+    res[0] = marginal_der_for_group(x[0], I, S, psi, var, inclu_len, skip_len);
 
     return;
 }
 
 
+// The arguments are the group 1 values followed by the group 2 values. Both
+// groups are read here because a va_list is indeterminate after being passed to
+// a function that uses va_arg. On arm64 the caller's copy does not advance.
 double myfunc_marginal_1_2(const double x[], va_list argv) {
     int flag = va_arg(argv, int);
+    gsl_vector* I1 = va_arg(argv, gsl_vector*), *S1 = va_arg(argv, gsl_vector*);
+    gsl_vector* psi1 = va_arg(argv, gsl_vector*);
+    double var1 = va_arg(argv, double);
+    int inclu_len1 = va_arg(argv, int), skip_len1 = va_arg(argv, int);
+    gsl_vector* I2 = va_arg(argv, gsl_vector*), *S2 = va_arg(argv, gsl_vector*);
+    gsl_vector* psi2 = va_arg(argv, gsl_vector*);
+    double var2 = va_arg(argv, double);
+    int inclu_len2 = va_arg(argv, int), skip_len2 = va_arg(argv, int);
     double beta1, beta2;
     if (flag == 1) {
         beta1 = x[0] + cutoff, beta2 = x[0];
     } else {
         beta1 = x[0], beta2 = x[0] + cutoff;
     }
-    // TODO parameter ordering
-    return myfunc_marginal(&beta1, argv) + myfunc_marginal(&beta2, argv);
+
+    return marginal_for_group(beta1, I1, S1, psi1, var1, inclu_len1, skip_len1) +
+           marginal_for_group(beta2, I2, S2, psi2, var2, inclu_len2, skip_len2);
 }
 
 
 void myfunc_marginal_1_2_der(const double x[], double res[], va_list argv) {
     int flag = va_arg(argv, int);
+    gsl_vector* I1 = va_arg(argv, gsl_vector*), *S1 = va_arg(argv, gsl_vector*);
+    gsl_vector* psi1 = va_arg(argv, gsl_vector*);
+    double var1 = va_arg(argv, double);
+    int inclu_len1 = va_arg(argv, int), skip_len1 = va_arg(argv, int);
+    gsl_vector* I2 = va_arg(argv, gsl_vector*), *S2 = va_arg(argv, gsl_vector*);
+    gsl_vector* psi2 = va_arg(argv, gsl_vector*);
+    double var2 = va_arg(argv, double);
+    int inclu_len2 = va_arg(argv, int), skip_len2 = va_arg(argv, int);
     double beta1, beta2;
-    double tmp1, tmp2;
     if (flag == 1) {
         beta1 = x[0] + cutoff, beta2 = x[0];
     } else {
         beta1 = x[0], beta2 = x[0] + cutoff;
     }
-    // TODO parameter ordering
-    myfunc_marginal_der(&beta1, &tmp1, argv);
-    myfunc_marginal_der(&beta2, &tmp2, argv);
-    res[0] = tmp1 + tmp2;
+
+    res[0] = marginal_der_for_group(beta1, I1, S1, psi1, var1, inclu_len1, skip_len1) +
+             marginal_der_for_group(beta2, I2, S2, psi2, var2, inclu_len2, skip_len2);
 
     return;
 }
