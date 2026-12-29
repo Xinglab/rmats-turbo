@@ -16,13 +16,6 @@ typedef struct {
     char* id;
 } odiff;
 
-
-typedef struct {
-    int batch_size;
-    void **datum;
-} batch_datum;
-
-
 // used to represent the reture value of
 // MLE_marginal_iteration and MLE_marginal_iteration_constrain.
 // corresponding python variable: '[current_sum,[psi1,psi2,beta_0,beta_1,var1,var2]]'
@@ -56,6 +49,59 @@ typedef int integer;
 typedef float real;
 typedef double doublereal;
 typedef long int logical;
+
+typedef struct {
+    gsl_vector* psi1;
+    gsl_vector* psi2;
+    double var1;
+    double var2;
+} args_multivar;
+
+typedef struct {
+    int flag;
+    gsl_vector* psi1;
+    gsl_vector* psi2;
+    double var1;
+    double var2;
+} args_1_2;
+
+typedef struct {
+    gsl_vector* I;
+    gsl_vector* S;
+    gsl_vector* psi;
+    double var;
+    int inclu_len;
+    int skip_len;
+} args_marginal;
+
+typedef struct {
+    int flag;
+    args_marginal args1;
+    args_marginal args2;
+} args_marginal_1_2;
+
+typedef struct {
+    double I;
+    double S;
+    double beta;
+    double var;
+    int inclu_len;
+    int skip_len;
+} args_individual;
+
+typedef struct {
+    double pa;
+} args_sum_multivar;
+
+typedef struct {
+    int* idx;
+    double beta;
+    gsl_vector* I;
+    gsl_vector* S;
+    double var;
+    int inclu_len;
+    int skip_len;
+} args_sum_marginal;
 
 
 #endif
