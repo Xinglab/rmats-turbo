@@ -1,7 +1,6 @@
 #include <math.h>
 #include <time.h>
 #include <string.h>
-#include <stdarg.h>
 #include <stdio.h>
 #include <gsl/gsl_vector.h>
 #include <omp.h>
@@ -46,22 +45,17 @@ odiff* diff_alloc(gsl_vector* inc1, gsl_vector* inc2,
  *
  * @param vec
  * @param fun
- * @param argc
- * @param ...
+ * @param data
  *
  * @return 
  */
-double cuscumsum(gsl_vector *vec, double (*fun) (double, va_list), int argc, ...) {
-    va_list argv, tmp;
+double cuscumsum(gsl_vector* vec, double (*fun) (double, void*), void* data) {
     double sum = 0;
     size_t i;
-    va_start(argv, argc);
     for (i = 0; i < vec->size; ++i) {
-        va_copy(tmp, argv);
-        sum += fun(gsl_vector_get(vec, i), tmp);
+        sum += fun(gsl_vector_get(vec, i), data);
     }
-    va_end(tmp);
-    va_end(argv);
+
     return sum;
 }
 
@@ -211,7 +205,6 @@ int parse_file(const char* filename, diff_list_node* list, char** title_element_
  * @brief handy function.
  *
  * @param i
- * @param argv
  *
  * @return 
  */
@@ -243,15 +236,17 @@ double cumprod(const gsl_vector* vec) {
 
 
 // for multivar, 1, 2
-double sum_for_multivar(const double i, va_list argv) {
-    double pa = va_arg(argv, double);
+double sum_for_multivar(const double i, void* data) {
+    args_sum_multivar* args = (args_sum_multivar*)data;
+    double pa = args->pa;
     return pow(logit(i)-logit(pa), 2);
 }
 
 
 // for multivar_der, 1_der, 2_der
-double sum_for_multivar_der(const double i, va_list argv) {
-    double pa = va_arg(argv, double);
+double sum_for_multivar_der(const double i, void* data) {
+    args_sum_multivar* args = (args_sum_multivar*)data;
+    double pa = args->pa;
     return 2 * (logit(i) - logit(pa))/(pa*pa-pa);
 }
 
@@ -271,13 +266,16 @@ double myfunc_marginal_2der(const double x, const double I, const double S,
 
 
 // for marginal
-double sum_for_marginal(const double i, va_list argv) {
-    int *idx = va_arg(argv, int*);
-    double beta = va_arg(argv, double);
-    double I_ = gsl_vector_get(va_arg(argv, gsl_vector*), *idx);
-    double S_ = gsl_vector_get(va_arg(argv, gsl_vector*), *idx);
-    double var = va_arg(argv, double), new_psi, f1, f1_2der;
-    int inclu_len = va_arg(argv, int), skip_len = va_arg(argv, int);
+double sum_for_marginal(const double i, void* data) {
+    args_sum_marginal* args = (args_sum_marginal*)data;
+    int *idx = args->idx;
+    double beta = args->beta;
+    gsl_vector* I = args->I;
+    gsl_vector* S = args->S;
+    double I_ = gsl_vector_get(I, *idx);
+    double S_ = gsl_vector_get(S, *idx);
+    double var = args->var, new_psi, f1, f1_2der;
+    int inclu_len = args->inclu_len, skip_len = args->skip_len;
     *idx += 1;
 
     new_psi = inclu_len * i/(inclu_len * i + skip_len * (1 - i));
@@ -291,13 +289,16 @@ double sum_for_marginal(const double i, va_list argv) {
 
 
 // for marginal_der
-double sum_for_marginal_der(const double i, va_list argv) {
-    int *idx = va_arg(argv, int*);
-    double beta = va_arg(argv, double);
-    double I_ = gsl_vector_get(va_arg(argv, gsl_vector*), *idx);
-    double S_ = gsl_vector_get(va_arg(argv, gsl_vector*), *idx);
-    double var = va_arg(argv, double);
-    int inclu_len = va_arg(argv, int), skip_len = va_arg(argv, int);
+double sum_for_marginal_der(const double i, void* data) {
+    args_sum_marginal* args = (args_sum_marginal*)data;
+    int *idx = args->idx;
+    double beta = args->beta;
+    gsl_vector* I = args->I;
+    gsl_vector* S = args->S;
+    double I_ = gsl_vector_get(I, *idx);
+    double S_ = gsl_vector_get(S, *idx);
+    double var = args->var;
+    int inclu_len = args->inclu_len, skip_len = args->skip_len;
     double f1_1der, f1_2der, f1_3der, one_i = 1-i;
     *idx += 1;
     double powi = pow(i,2), pow1_i = pow(one_i,2);
@@ -324,7 +325,7 @@ int diff_append(diff_list_node* header, odiff* data) {
 }
 
 
-void mp_threadpool(int nthread, int ntask, void* (*func)(void *), void** datum, void **ret) {
+void mp_threadpool(int nthread, int ntask, void* (*func)(void *), void** datum, void** ret) {
     int i;
     omp_set_num_threads(nthread);
 
@@ -351,9 +352,9 @@ void mp_threadpool(int nthread, int ntask, void* (*func)(void *), void** datum, 
  * @param factr
  * @param pgtol
  * @param iprint
+ * @param maxfun
  * @param maxiter
- * @param argc
- * @param ...
+ * @param data
  *
  * @return 
 ********************************************************************
@@ -517,16 +518,14 @@ c     end
  */
 double l_bfgs_b_wrapper(integer n, integer m, doublereal x[], doublereal l[],
                         doublereal u[], integer nbd[],
-                        double (*fp) (const double x[], va_list argv),
-                        void (*gp) (const double x[], double res[], va_list argv),
+                        double (*fp) (const double x[], void* data),
+                        void (*gp) (const double x[], double res[], void* data),
                         doublereal factr, doublereal pgtol, integer iprint,
-                        int maxfun, int maxiter, int argc, ...) {
-    va_list argv, tmp;
+                        int maxfun, int maxiter, void* data) {
     char task[SIXTY], csave[SIXTY];
     logical lsave[4];
     integer iwa[3*n], isave[44];
     doublereal dsave[29], wa[2*m*n+5*n+11*m*m+8*m];
-    va_start(argv, argc);
 
     strcpy(task,"START");
     int i, count = 0, funcount = 0, maxls = 20;
@@ -549,10 +548,8 @@ double l_bfgs_b_wrapper(integer n, integer m, doublereal x[], doublereal l[],
 
         if (strncmp(task,"FG",2)==0) {
 
-            va_copy(tmp, argv);
-            f = fp(x, tmp);
-            va_copy(tmp, argv);
-            gp(x, g, tmp);
+            f = fp(x, data);
+            gp(x, g, data);
             ++funcount;
 
         } else if(strncmp(task,"NEW_X",5)==0){
@@ -562,9 +559,7 @@ double l_bfgs_b_wrapper(integer n, integer m, doublereal x[], doublereal l[],
         }
     } while(count < maxiter && funcount < maxfun);
 
-    f = fp(x, argv);
-    va_end(argv);
-    va_end(tmp);
+    f = fp(x, data);
 
     return f;
 }
